@@ -1,30 +1,27 @@
 # BoardTrack
 
-An offline-first CBSE Class 12 study tracker for Android and the web.
+An offline-first CBSE Class 12 study tracker for Android.
+
+## Download
+
+[Download BoardTrack — v1.0.0](https://github.com/mithulmithra917-pixel/Board-Tracker/releases/download/v1.0.0/BoardTrack-1.0.0.apk)
+
+[View releases](https://github.com/mithulmithra917-pixel/Board-Tracker/releases)
 
 ## Features
 
 - Chapter-wise syllabus checklists, NCERT, PYQs and revision tracking
-- Daily and weekly planner with hours/minutes targets
-- Stopwatch, countdown wheel and Pomodoro timer
-- Native Android timer notifications, pause/resume/stop and completion alerts (subject to device permissions)
+- Daily and weekly study planner
+- Study timer and Pomodoro
 - Study analytics, test marks and mistake notebook
 - Local storage, JSON backup/restore and light/dark themes
 
-## Web app
-
-[Open BoardTrack](https://boardtrack-study-2027-mithul.appreciativearmadillo5.chatgpt.site/)
-
-## Android
-
-Version 1.0.3 (`com.boardtrack.study`). The APK release is pending upload; see [Releases](https://github.com/mithulmithra917-pixel/Board-Tracker/releases). Back up your progress before updating. Install updates over the previous version using the same signing certificate.
-
 ## Privacy
 
-The Android app works offline and stores study records locally. No account is required. The original web source includes optional encrypted pairing-code synchronization, which is not needed for offline use. Use JSON backups to transfer data between devices.
+No account is required for offline use. Study progress is stored locally on your device. Use JSON backups to transfer progress between devices.
 
-## Build
+## Installation
 
-The source package uses React, TypeScript, Capacitor 8 and native Android Java. After source upload, consult `BUILD.md` and `NATIVE-TIMER.md`. Keep signing keys, passwords and study backups out of version control.
+Download the APK from Releases. Back up your study progress before updating. Android updates require a matching signing certificate and compatible version code.
 
 Independent student project; not affiliated with CBSE.
