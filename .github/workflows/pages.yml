@@ -1,0 +1,98 @@
+name: Deploy BoardTrack to Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: boardtrack-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify public APK
+        run: |
+          curl --fail --location --retry 3 'https://github.com/randomguy777p/Board-Tracker/releases/download/v1.0.0/BoardTrack-1.0.0.apk' -o boardtrack.apk
+          echo '61a645b8162b61445267251d5a1ebe77e8822939107a5ba968651970dbee1d9e  boardtrack.apk' | sha256sum -c -
+      - name: Prepare offline web assets
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, zipfile
+          out = pathlib.Path('website')
+          out.mkdir()
+          with zipfile.ZipFile('boardtrack.apk') as apk:
+              for entry in apk.infolist():
+                  if entry.is_dir() or not entry.filename.startswith('assets/public/'):
+                      continue
+                  rel = pathlib.PurePosixPath(entry.filename.removeprefix('assets/public/'))
+                  if rel.is_absolute() or '..' in rel.parts:
+                      raise ValueError('Unsafe archive path')
+                  if rel.name in ('cordova.js', 'cordova_plugins.js'):
+                      continue
+                  dest = out.joinpath(*rel.parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(apk.read(entry))
+          def patch(path, old, new):
+              p = out / path
+              text = p.read_text()
+              assert old in text, path
+              p.write_text(text.replace(old, new, 1))
+          patch('index.html', 'href="/icon-192.png"', 'href="./icon-192.png"')
+          patch('index.html', 'src="/assets/', 'src="./assets/')
+          patch('index.html', 'href="/assets/', 'href="./assets/')
+          patch('index.html', '</head>', '<link rel="manifest" href="./manifest.webmanifest"></head>')
+          patch('assets/index-C1Eofr6y.js', 'w1=function(c){return"/"+c}', 'w1=function(c){return new URL(c,document.baseURI).href}')
+          patch('assets/index-C1Eofr6y.js', 'icon:"/icon-192.png"', 'icon:"./icon-192.png"')
+          patch('assets/index-C1Eofr6y.js', 'serviceWorker.register("/sw.js")', 'serviceWorker.register("./sw.js")')
+          patch('assets/Dashboard-dwqxNH-0.js', 'src:"/study-books.webp"', 'src:"./study-books.webp"')
+          p = out / 'assets/Settings-tL1EuG2T.js'
+          s = p.read_text()
+          i = s.index('title:"Private cloud sync"')
+          j = s.index('d&&e.jsxs(V', i)
+          s = s[:i] + 'title:"Local-only storage",icon:e.jsx(ee,{size:19}),children:e.jsx("p",{children:"Study data stays in this browser. Use Backup & restore to move your data between devices. Online sync is disabled in this edition."})}),' + s[j:]
+          assert 'chatgpt.site' not in s
+          p.write_text(s)
+          p = out / 'manifest.webmanifest'
+          m = json.loads(p.read_text())
+          m.update(id='./', start_url='./', scope='./')
+          for icon in m.get('icons', []):
+              icon['src'] = './' + icon['src'].lstrip('./')
+          for shortcut in m.get('shortcuts', []):
+              shortcut['url'] = './' + shortcut['url'].lstrip('./')
+          p.write_text(json.dumps(m, indent=2))
+          (out / '.nojekyll').touch()
+          files = sorted(str(p.relative_to(out)) for p in out.rglob('*') if p.is_file() and p.name != '.nojekyll')
+          cache = 'boardtrack-web-' + hashlib.sha256(b''.join((out / f).read_bytes() for f in files)).hexdigest()[:16]
+          sw = 'const CACHE=' + json.dumps(cache) + '+self.registration.scope;\nconst FILES=' + json.dumps(files) + '.map(p=>new URL(p,self.registration.scope).href);\n'
+          sw += """self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));
+          self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('boardtrack-web-')&&k.endsWith(self.registration.scope)&&k!==CACHE)await caches.delete(k);await self.clients.claim()})()));
+          self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);if(!u.href.startsWith(self.registration.scope))return;const index=new URL('index.html',self.registration.scope).href;if(e.request.mode==='navigate'&&(u.pathname===new URL(self.registration.scope).pathname||u.pathname===new URL(index).pathname)){e.respondWith(caches.open(CACHE).then(c=>c.match(index)).then(r=>r||fetch(e.request)));return;}if(FILES.includes(u.href))e.respondWith(caches.open(CACHE).then(c=>c.match(u.href)).then(r=>r||fetch(e.request)));});
+          self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.matchAll({type:'window'}).then(w=>{const m=w.find(c=>c.url.startsWith(self.registration.scope));return m?m.focus():clients.openWindow(self.registration.scope)}))});
+          """
+          (out / 'sw.js').write_text(sw)
+          assert not any('chatgpt.site' in p.read_text(errors='ignore') for p in out.rglob('*.js'))
+          PY
+          for f in website/assets/*.js website/sw.js; do node --input-type=module --check < "$f"; done
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
